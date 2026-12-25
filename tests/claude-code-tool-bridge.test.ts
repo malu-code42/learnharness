@@ -62,6 +62,17 @@ test("lists exactly the given tools with their JSON schemas", async (t) => {
 	assert.deepEqual(bridge.allowedTools, ["mcp__learnharness__read", "mcp__learnharness__screenshot"]);
 });
 
+test("every tool raises the CLI's text result limit, so a reused process gets long results whole", async (t) => {
+	const bridge = await createToolBridge([READ_TOOL, SCREENSHOT_TOOL]);
+	t.after(() => bridge.close());
+	const client = await connectClient(bridge);
+	t.after(() => client.close());
+
+	const { tools } = await client.listTools();
+
+	assert.deepEqual(tools.map((tool) => tool._meta?.["anthropic/maxResultSizeChars"]), [500_000, 500_000]);
+});
+
 test("rejects requests without the bearer token", async (t) => {
 	const bridge = await createToolBridge([READ_TOOL]);
 	t.after(() => bridge.close());

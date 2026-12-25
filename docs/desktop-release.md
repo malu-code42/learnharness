@@ -49,6 +49,29 @@ npx electron-builder --win --x64 --publish never    # Windows
 npx electron-builder --linux --x64 --publish never # Linux
 ```
 
+### Windows build of a fork
+
+A fork build must not take updates from the official feed, or an official installer replaces its fixes. `electron-builder.local.yml` extends the release config with `win.publish: null`, so the build writes no `resources/app-update.yml`, and the updater has no address to download from.
+
+Run these in the fork worktree, in Git Bash, one at a time. Run `npm run plugins:setup` first if a `plugins/*/node_modules` folder is missing:
+
+```sh
+rm -rf dist .next/standalone
+ELECTRON_RUN_AS_NODE=1 NODE_ENV=test npx electron --import tsx --test tests/pdf-native-render.test.ts tests/pdf-ops.test.ts tests/svg-native-render.test.ts tests/browser-service.test.ts
+npm run build
+node scripts/smoke-provider-runtime.mjs
+node scripts/build-server.mjs
+node scripts/smoke-server.mjs --electron
+npx electron-builder --config electron-builder.local.yml --win --x64 --publish never
+```
+
+Expected output: `dist/LearnHarness-<version>-x64-setup.exe`, and no `dist/win-unpacked/resources/app-update.yml`.
+
+Update protection:
+
+- Keep automatic updates off in Settings. With no feed, a manual update check in a fork build is expected to report an error; confirm this in the installed build.
+- Installing an official release by hand replaces the fork. Build and install the fork again after that.
+
 ## CI and release modes
 
 [CI](../.github/workflows/ci.yml) runs typecheck/tests/lint on Ubuntu, plus standalone/native checks on macOS, Windows, and Linux. Its `macos-15` job does not compile the release icon.

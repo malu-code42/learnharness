@@ -7,6 +7,7 @@ import type { PiEngine } from "../agent/models.ts";
 import { CLAUDE_CODE_PROVIDER } from "../agent/claude-code/constants.ts";
 import { ANTIGRAVITY_PROVIDER } from "../agent/antigravity/constants.ts";
 import { rejectAntigravityStream } from "../agent/antigravity/provider.ts";
+import { forwardWorkerContinuation } from "../agent/worker-request-admission.ts";
 import { markUnadmittedUsage, usageWasAdmitted, type SubscriptionDispatchLifecycle } from "../agent/subscription-request-cycle.ts";
 import type { PluginCallPurpose, PluginModelSpec } from "../core/plugin-agents.ts";
 import type { PluginInference, PluginInferenceOptions, PluginInferenceRequest } from "../core/plugins.ts";
@@ -146,6 +147,7 @@ export function createPluginInference(
 				let partial: AssistantMessage | undefined;
 				let terminal = false;
 				let finalMessage: AssistantMessage | undefined;
+				let resumable = false;
 				const stopSource = () => { source?.end(finalMessage ?? failure(base, partial, true)); };
 				let admitted = !subscription(spec.provider);
 				const lifecycle: SubscriptionDispatchLifecycle = {
@@ -171,6 +173,8 @@ export function createPluginInference(
 					const engine = await bounded(current.engineForSpec(spec, classified === "background", lifecycle), combined);
 					if (engine.model.provider !== spec.provider || engine.model.id !== spec.id) throw new Error("Inference engine changed the explicitly selected model");
 					const providerOptions: SimpleStreamOptions = { ...safe, signal: combined, reasoning: engine.level === "off" ? undefined : engine.level, ...(typeof sessionId === "string" && sessionId.length > 0 ? { sessionId } : {}) };
+					resumable = spec.provider === CLAUDE_CODE_PROVIDER && providerOptions.sessionId !== undefined;
+					if (resumable) forwardWorkerContinuation(runtime?.signal, combined);
 					source = engine.streamFn(engine.model, context, providerOptions);
 					combined.addEventListener("abort", stopSource, { once: true });
 					if (combined.aborted) stopSource();
@@ -194,7 +198,9 @@ export function createPluginInference(
 						yield { type: "error", reason: message.stopReason as "error" | "aborted", error: message };
 					}
 				} finally {
-					controller.abort();
+					// A finished Claude Code tool turn leaves its process parked for the
+					// results. Its owners (activation and run signals) still retire it.
+					if (!(resumable && finalMessage?.stopReason === "toolUse")) controller.abort();
 					// Resolve a pending SDK next()/result() before returning the iterator.
 					// Native producers ignore pushes after end, so an early-detached view
 					// cannot leave an accumulating queue or a stranded iterator wait.

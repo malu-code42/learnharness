@@ -303,7 +303,9 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 						// history; omit unsafe old batches from handoff context only.
 						messages: clone(nativeAcp ? savedMessages : runnable), tools,
 					},
-					streamFn: engine.streamFn,
+					// The run owns any process parked between its requests.
+					streamFn: (model, context, options) => engine.streamFn(model, context, { ...options,
+						signal: options?.signal ? AbortSignal.any([options.signal, run.controller.signal]) : run.controller.signal }),
 					prepareRequest: async () => {
 						active();
 						if (s.record.pending.length && (!staged || staged.committed)) throw new Error("Cannot request model while external input is unresolved");
@@ -419,6 +421,8 @@ export function createPluginAgentService(deps: PluginAgentServiceDeps): PluginAg
 					try { commit(s, { ...s.record, status: "error", error: errorText(error) }); } catch { /* commit already failed closed */ }
 				}
 			} finally {
+				// Only a pending external input may outlive its run (idle timeout applies).
+				if (!s.record.pending.length) run.controller.abort();
 				if (s.run === run) s.run = undefined;
 				if (!disposed) { s.partial = undefined; notify(s); }
 			}
