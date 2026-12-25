@@ -19,6 +19,9 @@ export const BRIDGE_SERVER_NAME = "learnharness";
 export const MCP_TOOL_PREFIX = `mcp__${BRIDGE_SERVER_NAME}__`;
 const LOOPBACK_HOST = "127.0.0.1";
 const TOKEN_BYTES = 32;
+// Without this the CLI replaces text over 50,000 characters with a short preview
+// and a file path, which the model cannot open. 500,000 is the CLI's ceiling.
+const MAX_RESULT_SIZE_CHARS = 500_000;
 
 export type PendingToolCall = { id: string; name: string; arguments: JsonObject };
 
@@ -64,7 +67,12 @@ function toCallToolResult(result: ToolResultMessage): CallToolResult {
 }
 
 function toMcpTool(tool: Tool): McpTool {
-	return { name: tool.name, description: tool.description, inputSchema: tool.parameters as McpTool["inputSchema"] };
+	return {
+		name: tool.name,
+		description: tool.description,
+		inputSchema: tool.parameters as McpTool["inputSchema"],
+		_meta: { "anthropic/maxResultSizeChars": MAX_RESULT_SIZE_CHARS },
+	};
 }
 
 class ToolCallQueue {
