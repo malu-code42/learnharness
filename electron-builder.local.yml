@@ -1,0 +1,5 @@
+# Local Windows build of the fork: same package, no update feed.
+# Use with: npx electron-builder --config electron-builder.local.yml --win --x64 --publish never
+extends: electron-builder.yml
+win:
+  publish: null

@@ -102,6 +102,13 @@ export function offerWorkerContinuation(signal: AbortSignal | undefined, offer: 
 	if (request) request.offer = offer;
 }
 
+/** A host wrapper that derives its own request signal must keep the worker's
+ * handoff reachable. Links the existing record only; it never grants one. */
+export function forwardWorkerContinuation(request: AbortSignal | undefined, derived: AbortSignal): void {
+	const record = request && continuations.get(request);
+	if (record) continuations.set(derived, record);
+}
+
 /** One pull-through consumer, no copied event queue. Native producers retain
  * their own buffering; result-only callers drain and discard rather than retain.
  * Source result observation is independent of downstream iteration, so a paused
